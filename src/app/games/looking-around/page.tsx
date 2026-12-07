@@ -77,6 +77,22 @@ const ZONES: { x: [number, number]; y: [number, number] }[] = [
  *  the game keeps going for as long as you want it to. */
 const RAMP = 12;
 
+const SPEED_KEY = "regulate-looking-speed";
+
+/**
+ * The three speeds, and what each one builds toward.
+ *
+ * The level sets the ceiling rather than the speed itself, so every session
+ * still eases in over the first dozen lights and then sits wherever you put
+ * it. Picking Quick does not drop a frozen body straight into three lights
+ * at a time; it means that is where it ends up.
+ */
+const LEVELS = [
+  { name: "Slow", gap: [1400, 950] as const, concurrent: 1 },
+  { name: "Steady", gap: [1100, 450] as const, concurrent: 2 },
+  { name: "Quick", gap: [850, 240] as const, concurrent: 3 },
+];
+
 /**
  * How it builds, and where it stops building.
  *
@@ -89,11 +105,13 @@ const RAMP = 12;
  * faster with no ceiling turns into pressure, which is the opposite of what
  * this is for.
  */
-function pace(found: number) {
+function pace(found: number, level: number) {
+  const L = LEVELS[level] ?? LEVELS[0];
   const t = Math.min(1, found / RAMP);
+  const max = L.concurrent;
   return {
-    gap: 1100 - t * 650,
-    concurrent: t < 0.35 ? 1 : t < 0.7 ? 2 : 3,
+    gap: L.gap[0] + (L.gap[1] - L.gap[0]) * t,
+    concurrent: max === 1 ? 1 : t < 0.35 ? 1 : t < 0.7 ? Math.min(2, max) : max,
   };
 }
 
@@ -160,11 +178,30 @@ export default function LookingAroundPage() {
   // not ask you to go faster, and nothing in the round depends on it.
   const [elapsed, setElapsed] = useState(0);
   const startedRef = useRef(0);
+  const [speed, setSpeed] = useState(0);
+  const speedRef = useRef(0);
   // The light is tappable and nothing said so. If one sits untouched for a
   // few seconds, say it plainly and ring it, which is the universal "this
   // responds to a finger" signal.
   const [needsNudge, setNeedsNudge] = useState(false);
   const nudgeShownRef = useRef(false);
+
+  // Read after mount rather than in a lazy initializer, so the prerendered
+  // markup and the first client render agree.
+  useEffect(() => {
+    try {
+      const v = parseInt(localStorage.getItem(SPEED_KEY) || "0", 10);
+      if (v >= 0 && v < LEVELS.length) { setSpeed(v); speedRef.current = v; }
+    } catch { /* */ }
+  }, []);
+
+  const pickSpeed = useCallback((i: number) => {
+    setSpeed(i);
+    speedRef.current = i;
+    // Take effect on the next light rather than yanking the current gap.
+    try { localStorage.setItem(SPEED_KEY, String(i)); } catch { /* */ }
+    haptics.light();
+  }, []);
 
   const reducedMotion = usePrefersReducedMotion();
   const reducedMotionRef = useRef(false);
@@ -310,7 +347,7 @@ export default function LookingAroundPage() {
 
       // Top the screen back up, once the gap for this point in the round
       // has passed. Nothing spawns after the last one is found.
-      const { gap, concurrent } = pace(foundRef.current);
+      const { gap, concurrent } = pace(foundRef.current, speedRef.current);
       const live = lightsRef.current.filter((l) => !l.found).length;
       if (live < concurrent && now >= nextAtRef.current) {
         spawn();
@@ -360,7 +397,7 @@ export default function LookingAroundPage() {
     setFoundCount(foundRef.current);
     // The next one waits out this point's gap rather than arriving on top
     // of the bloom.
-    nextAtRef.current = performance.now() + pace(foundRef.current).gap;
+    nextAtRef.current = performance.now() + pace(foundRef.current, speedRef.current).gap;
   }, []);
 
   return (
@@ -376,7 +413,9 @@ export default function LookingAroundPage() {
         three out at once, and then it stays at that pace. It does not end:
         stop whenever you have had enough. A count of how many you have
         touched and a clock of how long you have been playing are in the
-        corner, and nothing depends on either. Looking around the room is
+        corner, and nothing depends on either. Three speed buttons at the
+        bottom set how quick it gets: slow keeps one light at a time,
+        steady goes up to two, quick goes up to three. Looking around the room is
         how the body checks that it is safe.
       </p>
 
@@ -404,6 +443,27 @@ export default function LookingAroundPage() {
           <span className="mx-1.5 text-cream-dim/20">·</span>
           {clock(elapsed)}
         </span>
+      </div>
+
+      {/* Speed, by hand. The build still happens underneath; this is the
+          ceiling it builds toward. */}
+      <div className="absolute inset-x-0 bottom-36 z-10 flex justify-center">
+        <div className="flex items-center gap-1 rounded-full bg-deep/60 p-1 backdrop-blur-sm">
+          {LEVELS.map((l, i) => (
+            <button
+              key={l.name}
+              onClick={() => pickSpeed(i)}
+              aria-pressed={speed === i}
+              className={`rounded-full px-3.5 py-1.5 text-[11px] transition-colors ${
+                speed === i
+                  ? "bg-teal/20 text-teal-soft"
+                  : "text-cream-dim/35 hover:text-cream-dim/60"
+              }`}
+            >
+              {l.name}
+            </button>
+          ))}
+        </div>
       </div>
 
       <p className="pointer-events-none absolute inset-x-0 bottom-24 text-center text-[11px] text-cream-dim/25">
