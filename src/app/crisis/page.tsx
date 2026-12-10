@@ -133,15 +133,6 @@ export default function CrisisPage() {
               <h3 className="text-sm font-medium text-cream">Open Path Collective</h3>
               <p className="mt-1 text-xs text-cream-dim/60">Affordable therapy - sessions from $30 to $80.</p>
             </a>
-            <a
-              href="https://www.betterhelp.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-2xl border border-teal/12 bg-deep/50 p-5 transition-colors hover:border-teal/30"
-            >
-              <h3 className="text-sm font-medium text-cream">BetterHelp</h3>
-              <p className="mt-1 text-xs text-cream-dim/60">Online therapy from your phone. Financial aid available.</p>
-            </a>
           </div>
         </div>
 
